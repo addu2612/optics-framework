@@ -22,10 +22,12 @@ local -a templates=("android" "android_tv" "ble_camera" "ble_usb" "browser" "bro
 local -a runners=("test_runner" "pytest")
 local -a frameworks=("pytest" "robot")
 local -a transports=("stdio" "http")
-# `optics setup --list` indents each installable engine key by two spaces under a
-# category header; take only those indented lines so this stays correct no matter
-# what the category headers are named.
-local -a engines=("${(f)$(optics setup --list 2>/dev/null | awk '/^  / {print $1}')}")
+# Let _arguments call this only when completing an engine, not at shell startup.
+_optics_install_engines() {
+  local -a engines
+  engines=("${(f)$(optics setup --list 2>/dev/null | awk '/^  / {print $1}')}")
+  compadd -a engines
+}
 
 _optics_completions() {
   local state
@@ -41,7 +43,8 @@ _optics_completions() {
       _describe 'command' _optics_subcommands
       ;;
     args)
-      case $words[2] in
+      # The *:: action shifts words so the subcommand is first.
+      case $words[1] in
         list|config|completion|quickstart)
           _arguments '--help[-h]'
           ;;
@@ -105,7 +108,7 @@ _optics_completions() {
 
         setup)
           _arguments \
-            "--install=[Engines]:engines:(${engines[@]})" \
+            '--install=[Engines]:engines:_optics_install_engines' \
             '--list[List all engines]' \
             '--help[-h]'
           ;;

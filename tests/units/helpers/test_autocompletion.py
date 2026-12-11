@@ -30,6 +30,7 @@ def bash():
 
 
 @pytest.mark.parametrize(("words", "expected"), [
+    (["exe"], ["execute"]),
     (["execute", "demo"], ["demo-project"]),
     (["dry-run", "demo"], ["demo-project"]),
     (["generate", "demo"], ["demo-project"]),
@@ -41,6 +42,8 @@ def bash():
     (["execute", "--runner", "pytest", "demo"], ["demo-project"]),
     (["execute", "--runner", "=", "pytest", "demo"], ["demo-project"]),
     (["generate", "--framework=robot", "demo"], ["demo-project"]),
+    (["setup", "--li"], ["--list"]),
+    (["setup", "--install", "play"], ["playwright"]),
     (["generate", "demo-project", ""], ["--framework", "--output", "--on", "-h", "--help"]),
 ])
 def test_bash_completes_project_paths_and_option_values(home, bash, words, expected):
@@ -48,7 +51,10 @@ def test_bash_completes_project_paths_and_option_values(home, bash, words, expec
     (home / "demo.txt").touch()
     _, script = autocompletion.write_completion_scripts()
     invoke_completion = b"""
-optics() { :; }
+optics() {
+    printf '%s\\n' "$*" >> engine-queries
+    printf 'Available engines:\\n  playwright     (playwright)\\n  selenium       (selenium)\\n'
+}
 _init_completion() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
@@ -64,3 +70,25 @@ printf '%s\\n' "${COMPREPLY[@]}"
     )
     assert result.returncode == 0, result.stderr.decode()
     assert result.stdout.decode().splitlines() == expected
+    calls = home / "engine-queries"
+    assert (calls.read_text().splitlines() if calls.exists() else []) == (
+        ["setup --list"] if words[:2] == ["setup", "--install"] else []
+    )
+
+
+def test_sourcing_zsh_completion_does_not_launch_optics(home):
+    zsh = shutil.which("zsh")
+    if zsh is None:
+        pytest.skip("Zsh is required")
+    script, _ = autocompletion.write_completion_scripts()
+    result = subprocess.run(
+        [
+            zsh, "-f", "-c",
+            'optics() { print -r -- "$*" >>engine-queries; }; '
+            'autoload -Uz compinit; compinit -D; source "$1"',
+            "zsh", str(script),
+        ],
+        cwd=home, capture_output=True, timeout=10,
+    )
+    assert result.returncode == 0, result.stderr.decode()
+    assert not (home / "engine-queries").exists()

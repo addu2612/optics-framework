@@ -35,10 +35,12 @@ local -a templates=(__OPTICS_TEMPLATES_ZSH__)
 local -a runners=("test_runner" "pytest")
 local -a frameworks=("pytest" "robot")
 local -a transports=("stdio" "http")
-# `optics setup --list` indents each installable engine key by two spaces under a
-# category header; take only those indented lines so this stays correct no matter
-# what the category headers are named.
-local -a engines=("${(f)$(optics setup --list 2>/dev/null | awk '/^  / {print $1}')}")
+# Let _arguments call this only when completing an engine, not at shell startup.
+_optics_install_engines() {
+  local -a engines
+  engines=("${(f)$(optics setup --list 2>/dev/null | awk '/^  / {print $1}')}")
+  compadd -a engines
+}
 
 _optics_completions() {
   local state
@@ -123,7 +125,7 @@ _optics_completions() {
 
         setup)
           _arguments \
-            "--install=[Engines]:engines:(${engines[@]})" \
+            '--install=[Engines]:engines:_optics_install_engines' \
             '--list[List all engines]' \
             '--help[-h]'
           ;;
@@ -192,10 +194,6 @@ _optics_completions() {
 
   local template_options="__OPTICS_TEMPLATES_BASH__"
   local runner_options="test_runner pytest"
-  # Only the two-space-indented lines are engine keys; category headers are not
-  # indented, so this needs no per-header filter.
-  local engine_options=$(optics setup --list 2>/dev/null | awk '/^  / {print $1}')
-
   case ${COMP_CWORD} in
     1)
       _optics_words "$subcommands --version --help -h"
@@ -277,7 +275,8 @@ _optics_completions() {
     setup)
       case $prev in
         --install)
-          _optics_words "$engine_options"
+          # Select the two-space-indented engine keys, not the category headings.
+          _optics_words "$(optics setup --list 2>/dev/null | awk '/^  / {print $1}')"
           ;;
         *)
           _optics_words "--install --list -h --help"
